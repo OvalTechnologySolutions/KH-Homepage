@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>KobeHouse — Washington, DC</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="frame">
+    <div class="shell">
+      <header class="topbar">
+        <button class="brand-btn" type="button" data-route="home">KobeHouse</button>
+        <nav class="nav" aria-label="Primary">
+          <button class="nav-btn" type="button" data-route="beats" aria-current="false">Beats</button>
+          <button class="nav-btn" type="button" data-route="mixing" aria-current="false">Mixing &amp; Mastering</button>
+          <button class="nav-btn" type="button" data-route="about" aria-current="false">About</button>
+          <button class="nav-btn" type="button" data-route="contact" aria-current="false">Contact</button>
+        </nav>
+        <span class="hide-sm">Washington, DC</span>
+      </header>
+
+      <main class="stage">
+        <!-- HOME VIEW (minimal mark, no waveform) -->
+        <section class="view is-active" data-view="home" aria-label="Home">
+          <div class="centerpiece">
+            <img
+              class="mark"
+              src="assets/kobehouse_bw.jpeg"
+              alt="KobeHouse"
+              width="1024"
+              height="1024"
+            >
+            <div class="pillars" aria-label="Disciplines">
+              <button class="pillar-link" type="button" data-route="beats">Beats</button>
+              <span aria-hidden="true">/</span>
+              <button class="pillar-link" type="button" data-route="mixing">Mixing &amp; Mastering</button>
+              <span aria-hidden="true">/</span>
+              <button class="pillar-link" type="button" data-route="about">About</button>
+              <span aria-hidden="true">/</span>
+              <button class="pillar-link" type="button" data-route="contact">Contact</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- BEATS VIEW (Collapsible Wave + KobeHouse MP3 Player + Storefront) -->
+        <section class="view" data-view="beats" aria-label="Beat Store">
+          <div class="beats-layout">
+            <div id="wavePanel" class="panel wave-panel">
+              <div class="panel-head">
+                <span class="panel-head-title">Oscilloscope</span>
+                <button
+                  id="waveToggleBtn"
+                  class="btn"
+                  type="button"
+                  aria-expanded="true"
+                  aria-controls="waveWrap"
+                >
+                  Wave: Open
+                </button>
+              </div>
+              <div id="waveWrap" class="wave-wrap">
+                <canvas id="scope" aria-hidden="true"></canvas>
+              </div>
+            </div>
+
+            <div class="panel" aria-label="KobeHouse MP3 Player">
+              <div class="panel-head">
+                <span class="panel-head-title">KobeHouse MP3 Player</span>
+                <span id="timeDisplay" class="player-time">0:00 / 0:00</span>
+              </div>
+              <div class="player-body">
+                <div class="player-now">
+                  <div>
+                    <div class="player-label">Now Playing</div>
+                    <div id="nowFilename" class="player-filename">No track loaded — upload beats below</div>
+                  </div>
+                </div>
+                <div class="player-controls">
+                  <button id="prevBtn" class="btn" type="button">Prev</button>
+                  <button id="playBtn" class="btn" type="button" aria-pressed="false">Play</button>
+                  <button id="nextBtn" class="btn" type="button">Next</button>
+                  <input
+                    id="seekBar"
+                    class="range seek-bar"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value="0"
+                    aria-label="Seek position"
+                  >
+                  <label class="vol-wrap">
+                    <span>Vol</span>
+                    <input
+                      id="volBar"
+                      class="range vol-bar"
+                      type="range"
+                      min="0"
+                      max="1"
+                      step="0.01"
+                      value="0.85"
+                      aria-label="Volume"
+                    >
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Beat Storefront -->
+            <div class="panel" aria-label="Beat Storefront">
+              <div class="panel-head store-head">
+                <span class="panel-head-title">Beat Storefront</span>
+                <div class="store-actions">
+                  <span id="storeCount">0 Beats</span>
+                  <label class="price-field" title="Default price for next upload">
+                    <span>$</span>
+                    <input
+                      id="defaultPriceInput"
+                      class="price-input"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value="25"
+                      aria-label="Default beat price in dollars"
+                    >
+                  </label>
+                  <button id="coverUploadBtn" class="btn" type="button">+ Cover (PNG/GIF/Video)</button>
+                  <button id="uploadBtn" class="btn is-active" type="button">+ Upload Beat</button>
+                  <input id="beatInput" type="file" accept="audio/*" multiple hidden>
+                  <input id="coverInput" type="file" accept="image/png,image/gif,image/jpeg,image/webp,video/*" hidden>
+                  <input id="cardCoverInput" type="file" accept="image/png,image/gif,image/jpeg,image/webp,video/*" hidden>
+                </div>
+              </div>
+
+              <div id="pendingCoverBar" class="pending-cover-bar" hidden>
+                <span id="pendingCoverName">Cover queued: none</span>
+                <button id="clearPendingCoverBtn" class="btn" type="button">Clear</button>
+              </div>
+
+              <div id="storeGrid" class="store-grid">
+                <div class="store-empty">
+                  No beats uploaded yet. Set a price, optionally attach a PNG/GIF/video cover, and click Upload Beat or drop audio files here.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MIXING & MASTERING VIEW (Turntable Pricing) -->
+        <section class="view" data-view="mixing" aria-label="Mixing and Mastering">
+          <div class="mixing-layout">
+            <div class="turntable-deck">
+              <div class="deck-meta">
+                <span>KobeHouse Deck</span>
+                <span id="deckReadout">Select a Tier</span>
+              </div>
+              <div id="deckSurface" class="deck-surface" data-tier="idle">
+                <div id="platter" class="platter">
+                  <div class="platter-label">KH</div>
+                </div>
+                <div class="tonearm" aria-hidden="true">
+                  <div class="tonearm-rod"></div>
+                </div>
+              </div>
+              <div class="deck-meta">
+                <span>33⅓ / 45 RPM</span>
+                <span>DC Studio</span>
+              </div>
+            </div>
+
+            <div class="pricing-list">
+              <div class="pricing-header">Mixing &amp; Mastering Services</div>
+
+              <button class="tier-card" type="button" data-tier="single" aria-pressed="false">
+                <div class="tier-top">
+                  <span class="tier-name">Single</span>
+                  <span class="tier-price">$20</span>
+                </div>
+                <div class="tier-desc">1 song — full mix &amp; master</div>
+              </button>
+
+              <button class="tier-card" type="button" data-tier="ep" aria-pressed="false">
+                <div class="tier-top">
+                  <span class="tier-name">EP</span>
+                  <span class="tier-price">$75</span>
+                </div>
+                <div class="tier-desc">Up to 5 songs — cohesive mix &amp; master</div>
+              </button>
+
+              <button class="tier-card" type="button" data-tier="album" aria-pressed="false">
+                <div class="tier-top">
+                  <span class="tier-name">Album</span>
+                  <span class="tier-price">$135</span>
+                </div>
+                <div class="tier-desc">Up to 10 songs · $10 for each additional song</div>
+              </button>
+
+              <div class="mixing-checkout-row">
+                <button id="mixingCheckoutBtn" class="btn is-active mixing-checkout-btn" type="button" disabled>
+                  Select a Tier to Checkout
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ABOUT VIEW (Fos4 Left / FreeKev Right) -->
+        <section class="view" data-view="about" aria-label="About">
+          <div class="about-layout">
+            <div class="about-header">
+              <span class="panel-head-title">KobeHouse Collective</span>
+              <span>Independent DC Hip Hop Production &amp; Creative Coding</span>
+            </div>
+            <div class="about-columns">
+              <article class="about-col" aria-label="Fos4">
+                <div class="about-col-head">
+                  <h2 class="about-name">Fos4</h2>
+                  <span class="about-role">Co-Founder · Production / Code</span>
+                </div>
+                <dl class="about-links">
+                  <div class="about-row">
+                    <dt>Website</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">fos4.kobehousestudio.com</a></dd>
+                  </div>
+                  <div class="about-row">
+                    <dt>Instagram</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">@fos4_placeholder</a></dd>
+                  </div>
+                  <div class="about-row">
+                    <dt>Spotify</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">Fos4 on Spotify</a></dd>
+                  </div>
+                  <div class="about-row">
+                    <dt>Untitled</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">untitled.stream/fos4</a></dd>
+                  </div>
+                </dl>
+              </article>
+
+              <article class="about-col" aria-label="FreeKev">
+                <div class="about-col-head">
+                  <h2 class="about-name">FreeKev</h2>
+                  <span class="about-role">Co-Founder · Production / Sound</span>
+                </div>
+                <dl class="about-links">
+                  <div class="about-row">
+                    <dt>Website</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">freekev.kobehousestudio.com</a></dd>
+                  </div>
+                  <div class="about-row">
+                    <dt>Instagram</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">@freekev_placeholder</a></dd>
+                  </div>
+                  <div class="about-row">
+                    <dt>Spotify</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">FreeKev on Spotify</a></dd>
+                  </div>
+                  <div class="about-row">
+                    <dt>Untitled</dt>
+                    <dd><a href="#" class="about-link" aria-disabled="true">untitled.stream/freekev</a></dd>
+                  </div>
+                </dl>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- CONTACT VIEW (Notepad-themed Mailbox) -->
+        <section class="view" data-view="contact" aria-label="Contact">
+          <div class="notepad-mailbox">
+            <div class="notepad-binding" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="notepad-head">
+              <div>
+                <div class="player-label">Mailbox // Direct Note</div>
+                <a class="notepad-dest" href="mailto:sound@kobehousestudio.com">sound@kobehousestudio.com</a>
+              </div>
+              <button id="copyEmailBtn" class="btn" type="button">Copy Email</button>
+            </div>
+
+            <form id="contactForm" class="notepad-sheet">
+              <div class="notepad-grid">
+                <label class="notepad-field">
+                  <span>Name</span>
+                  <input id="contactName" name="name" type="text" placeholder="Your name" required>
+                </label>
+                <label class="notepad-field">
+                  <span>Number</span>
+                  <input id="contactNumber" name="number" type="tel" placeholder="(202) 555-0100">
+                </label>
+              </div>
+
+              <div class="notepad-grid">
+                <label class="notepad-field">
+                  <span>Email</span>
+                  <input id="contactEmail" name="email" type="email" placeholder="you@example.com" required>
+                </label>
+                <label class="notepad-field">
+                  <span>Subject</span>
+                  <select id="contactSubject" name="subject">
+                    <option value="Beat Inquiry">Beat Inquiry</option>
+                    <option value="Mixing & Mastering — Single ($20)">Mixing &amp; Mastering — Single ($20)</option>
+                    <option value="Mixing & Mastering — EP ($75)">Mixing &amp; Mastering — EP ($75)</option>
+                    <option value="Mixing & Mastering — Album ($135)">Mixing &amp; Mastering — Album ($135)</option>
+                    <option value="General / Collaboration">General / Collaboration</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="notepad-field notepad-message-field">
+                <span>Message</span>
+                <textarea id="contactMessage" name="message" rows="5" placeholder="Write your note to KobeHouse..." required></textarea>
+              </label>
+
+              <div class="notepad-actions">
+                <span id="contactStatus" class="notepad-status">To: sound@kobehousestudio.com</span>
+                <button class="btn is-active" type="submit">Send Note</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+
+      <footer class="bottombar">
+        <span>Fos4 &amp; freeKev</span>
+        <span>Washington, DC</span>
+      </footer>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
