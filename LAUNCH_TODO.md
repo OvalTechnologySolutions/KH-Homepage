@@ -3,7 +3,7 @@
 ## 1. Content & Link Finalization
 - [ ] **About Tab Links**: Replace the placeholder URLs in `index.html` for **Fos4** and **FreeKev** (`Website`, `Instagram`, `Spotify`, `Untitled`) and remove `aria-disabled="true"` (add `target="_blank" rel="noopener"`).
 - [x] Connected **kobehouse-beats** to the Vercel project for Production and Development as `BLOB_READ_WRITE_TOKEN`. Use separate storage for previews. Upload only files intended for public streaming and downloading. Browser-only IndexedDB uploads remain on their original device. On the original browser and address, connect the development server to Blob and choose **Publish browser beats** to review and confirm the batch. Existing catalog filenames are skipped. Original local copies remain intact.
-- [ ] **Payments / Checkout**: Connect real payment links (e.g., Stripe Payment Links or Stripe Checkout via a Vercel Serverless Function) to the **Mixing & Mastering Checkout** button (`$20` Single, `$75` EP, `$135` Album) and individual beat cards.
+- [ ] **Payments / Checkout**: Connect real payment links (e.g., Stripe Payment Links or Stripe Checkout via a Vercel Serverless Function) to the **Mixing & Mastering Checkout** button (`$20` Single, `$75` EP, `$150` Album) and individual beat cards.
 - [ ] **Contact Form Delivery**: Replace or supplement the `mailto:sound@kobehousestudio.com` form handler with a serverless endpoint (e.g., `/api/contact` on Vercel using Resend or Formspree) so visitors without a configured mail app can still send notes directly.
 
 ## 2. Git & Vercel Deployment
@@ -35,5 +35,5 @@
 ## 4. Pre-Launch QA (Desktop & iOS)
 - [ ] **iOS Safari Check**: Test on an iPhone — verify cover videos autoplay inline (`playsinline`), MP3 player audio & seek bar work, `16px` inputs do not trigger zoom, and the Beat Storefront grid scales cleanly (`4 → 3 → 2 → 1` columns).
 - [ ] **Audio & Waveform Check**: Confirm the collapsible oscilloscope on the Beats page reacts smoothly when playing a beat.
-- [ ] **Mixing & Mastering Check**: Verify all pricing tiers (`$20` Single, `$75` EP, `$135` Album, `+$10` each additional) spin the turntable and route to Checkout.
+- [ ] **Mixing & Mastering Check**: Verify all pricing tiers (`$20` Single, `$75` EP, `$150` Album, `+$10` each additional) spin the turntable and route to Checkout.
 - [ ] **Contact Check**: Test sending a note to `sound@kobehousestudio.com` and verify `Copy Email` works.

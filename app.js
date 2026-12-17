@@ -747,13 +747,13 @@
   const tierLabels = {
     single: "SINGLE — $20",
     ep: "EP (UP TO 5) — $75",
-    album: "ALBUM (UP TO 10) — $135"
+    album: "ALBUM (UP TO 10) — $150"
   };
 
   const tierSubjects = {
     single: "Mixing & Mastering — Single ($20)",
     ep: "Mixing & Mastering — EP ($75)",
-    album: "Mixing & Mastering — Album ($135)"
+    album: "Mixing & Mastering — Album ($150)"
   };
 
   let selectedTier = null;
