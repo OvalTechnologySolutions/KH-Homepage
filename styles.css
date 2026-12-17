@@ -1155,3 +1155,31 @@ body {
     animation: none;
   }
 }
+
+.pending-cover-bar[hidden] { display: none; }
+
+#uploadDialog {
+  margin: auto;
+  width: min(24rem, 92vw);
+  padding: 1.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+}
+
+#uploadDialog::backdrop { background: rgba(24, 23, 21, 0.42); }
+#uploadForm { display: grid; gap: 0.85rem; font-size: 0.9rem; }
+#uploadForm label, #uploadStatus, #uploadError { font: 0.75rem var(--mono); }
+#uploadPassword {
+  width: 100%;
+  padding: 0.65rem;
+  border: 1px solid var(--ink-muted);
+  border-radius: 0;
+  font-size: 16px;
+  color: inherit;
+  background: transparent;
+}
+#uploadError:empty, #uploadStatus:empty { display: none; }
+#publishLocal[hidden] { display: none; }
+#storageNotice { font: 0.75rem var(--mono); color: var(--ink-muted); }
+#storageNotice, #uploadStatus { padding: 0.75rem 1rem; border-bottom: 1px solid var(--hairline); }

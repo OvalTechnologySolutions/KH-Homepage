@@ -60,19 +60,15 @@
 
   let playerAudio = null;
   let playerSource = null;
-  let activeObjectUrl = null;
   let isPlayerPlaying = false;
 
-  // Beat Storefront state (persisted in IndexedDB)
-  const DB_NAME = "kobehouse_beats_db";
-  const DB_VERSION = 2;
-  const STORE_NAME = "tracks";
+  // Shared catalog, loaded from the server on each visit.
   let tracks = [];
   let currentTrackIndex = -1;
   let isSeeking = false;
   let pendingCover = null; // { blob, type, name }
   let coverTargetIndex = -1;
-  const coverObjectUrls = new Map();
+
 
   // ---------- Navigation ----------
   function setView(viewName) {
@@ -160,7 +156,7 @@
       playerAudio.addEventListener("loadedmetadata", () => {
         if (currentTrackIndex >= 0 && tracks[currentTrackIndex]) {
           tracks[currentTrackIndex].duration = playerAudio.duration;
-          saveTrackToDB(tracks[currentTrackIndex]).catch(() => {});
+
           timeDisplay.textContent = `0:00 / ${formatTime(playerAudio.duration)}`;
           renderStore();
         }
@@ -186,52 +182,145 @@
     return `${m}:${String(s).padStart(2, "0")}`;
   }
 
-  // ---------- IndexedDB Beat Storefront Persistence ----------
-  function openDB() {
-    return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME, { keyPath: "id" });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
+  async function catalog(body) {
+    const response = await fetch("/api/beats", body ? {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + ticket },
+      body: JSON.stringify(body)
+    } : { cache: "no-store" });
+    if (response.status === 401) remember("");
+    if (!body) {
+      const local = response.headers.get("X-KH-Storage") === "local";
+      document.getElementById("storageNotice").hidden = !local;
+      if (!local) offerMigration().catch(() => {});
+    }
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not update the catalog.");
+    return data;
   }
 
-  async function saveTrackToDB(track) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).put(track);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+  async function uploadMedia(file, name = file.name || "") {
+    const ext = name.split(".").pop().toLowerCase();
+    const type = file.type || ({
+      mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", ogg: "audio/ogg",
+      flac: "audio/flac", aac: "audio/aac", png: "image/png", gif: "image/gif",
+      jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", mp4: "video/mp4",
+      mov: "video/quicktime", webm: "video/webm", m4v: "video/x-m4v"
+    })[ext];
+    const { path, url } = await catalog({ action: "prepare", type, size: file.size });
+    const response = await fetch(url, { method: "PUT", headers: { "Content-Type": type }, body: file });
+    if (!response.ok) throw new Error("Upload failed for " + name);
+    return path;
   }
 
-  async function deleteTrackFromDB(id) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+  // A visit spans navigation and reloads in this tab. Never store the password.
+  const dialog = document.getElementById("uploadDialog");
+  const form = document.getElementById("uploadForm");
+  const password = document.getElementById("uploadPassword");
+  const error = document.getElementById("uploadError");
+  const status = document.getElementById("uploadStatus");
+  const sessionKey = "kh-upload-session";
+  let ticket = "";
+  // A new navigation can inherit sessionStorage from a previous visit or opener.
+  if (performance.getEntriesByType("navigation")[0]?.type === "reload") {
+    try { ticket = sessionStorage.getItem(sessionKey) || ""; } catch {}
+  } else {
+    remember("");
   }
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) {
+      remember("");
+      cancelUpload();
+      status.textContent = "";
+    }
+  });
+  let pendingAction = null;
 
-  async function loadTracksFromDB() {
+  function remember(value) {
+    ticket = value;
     try {
-      const db = await openDB();
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, "readonly");
-        const req = tx.objectStore(STORE_NAME).getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => reject(req.error);
-      });
+      if (ticket) sessionStorage.setItem(sessionKey, ticket);
+      else sessionStorage.removeItem(sessionKey);
+    } catch {} // Private browsing may allow only in-memory access.
+  }
+
+  async function authorize(credentials) {
+    const response = await fetch("/api/upload-session", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(credentials)
+    });
+    if (response.status === 401) return "";
+    if (!response.ok) throw new Error("Uploads unavailable");
+    const data = await response.json();
+    if (!data.token) throw new Error("Missing session");
+    return data.token;
+  }
+
+  function askPassword(action) {
+    if (dialog.open) return;
+    pendingAction = action;
+    error.textContent = "";
+    form.reset();
+    dialog.showModal();
+  }
+
+  function cancelUpload() {
+    pendingAction = null;
+    form.reset();
+    dialog.close();
+  }
+  document.getElementById("cancelUpload").addEventListener("click", cancelUpload);
+  dialog.addEventListener("cancel", cancelUpload);
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const action = pendingAction;
+    const submit = form.querySelector("[type=submit]");
+    if (!action || submit.disabled) return;
+    submit.disabled = true;
+    error.textContent = "";
+    let token;
+    try {
+      token = await authorize({ password: password.value });
     } catch {
-      return [];
+      if (action === pendingAction) error.textContent = "Upload service unavailable. Try again later.";
+      return;
+    } finally {
+      submit.disabled = false;
+    }
+    if (action !== pendingAction) return;
+    if (!token) {
+      error.textContent = "Incorrect password. Try again.";
+      password.select();
+      return;
+    }
+    remember(token);
+    cancelUpload();
+    status.textContent = "Uploads unlocked for this visit.";
+    action();
+  });
+
+  function chooseFile(input) {
+    if (ticket) input.click();
+    else askPassword(() => input.click());
+  }
+
+  // Validate each batch, including drops and changes to existing covers.
+  async function importWithAccess(action) {
+    status.textContent = "";
+    const save = async () => {
+      try {
+        await action();
+      } catch (err) {
+        status.textContent = err.message || "Could not save changes. Try again.";
+      }
+    };
+    try {
+      if (ticket && await authorize({ token: ticket })) return save();
+      remember("");
+      askPassword(save);
+    } catch {
+      status.textContent = "Upload service unavailable. Try again later.";
     }
   }
 
@@ -253,21 +342,6 @@
     );
   }
 
-  function getCoverUrl(track) {
-    if (!track.coverBlob) return null;
-    if (!coverObjectUrls.has(track.id)) {
-      coverObjectUrls.set(track.id, URL.createObjectURL(track.coverBlob));
-    }
-    return coverObjectUrls.get(track.id);
-  }
-
-  function revokeCoverUrl(id) {
-    if (coverObjectUrls.has(id)) {
-      URL.revokeObjectURL(coverObjectUrls.get(id));
-      coverObjectUrls.delete(id);
-    }
-  }
-
   function updatePendingCoverUI() {
     if (pendingCover) {
       pendingCoverBar.hidden = false;
@@ -278,12 +352,11 @@
     }
   }
 
-  coverUploadBtn.addEventListener("click", () => coverInput.click());
+  coverUploadBtn.addEventListener("click", () => chooseFile(coverInput));
   coverInput.addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (isCoverFile(file)) {
-      pendingCover = { blob: file, type: file.type, name: file.name };
-      updatePendingCoverUI();
+      importWithAccess(() => addFiles([file]));
     }
     coverInput.value = "";
   });
@@ -297,11 +370,14 @@
     const file = e.target.files && e.target.files[0];
     if (coverTargetIndex >= 0 && tracks[coverTargetIndex] && isCoverFile(file)) {
       const track = tracks[coverTargetIndex];
-      revokeCoverUrl(track.id);
-      track.coverBlob = file;
-      track.coverType = file.type;
-      await saveTrackToDB(track);
-      renderStore();
+      importWithAccess(async () => {
+        status.textContent = "Uploading cover…";
+        const cover = await uploadMedia(file);
+        const updated = await catalog({ action: "cover", id: track.id, cover });
+        track.cover = updated.cover;
+        status.textContent = "Cover updated.";
+        renderStore();
+      });
     }
     coverTargetIndex = -1;
     cardCoverInput.value = "";
@@ -316,7 +392,7 @@
       const empty = document.createElement("div");
       empty.className = "store-empty";
       empty.textContent =
-        "No beats uploaded yet. Set a price, optionally attach a PNG/GIF/video cover, and click Upload Beat or drop audio files here.";
+        "No beats uploaded yet. Set a price, optionally attach a PNG/GIF/video cover, and select one or more beats or drop audio files here.";
       storeGrid.appendChild(empty);
       return;
     }
@@ -338,11 +414,9 @@
         }
       });
 
-      const coverUrl = getCoverUrl(track);
+      const coverUrl = track.cover?.url;
       if (coverUrl) {
-        const isVideo =
-          (track.coverType && track.coverType.startsWith("video/")) ||
-          /\.(mp4|mov|webm|m4v)$/i.test(track.coverType || "");
+        const isVideo = track.cover.type.startsWith("video/");
         if (isVideo) {
           const vid = document.createElement("video");
           vid.src = coverUrl;
@@ -407,9 +481,13 @@
       priceInput.setAttribute("aria-label", `Price for ${track.name}`);
       priceInput.addEventListener("change", async () => {
         const parsed = Math.max(0, Number(priceInput.value) || 0);
-        track.price = parsed;
-        priceInput.value = String(parsed);
-        await saveTrackToDB(track);
+        priceInput.value = String(track.price);
+        importWithAccess(async () => {
+          const updated = await catalog({ action: "price", id: track.id, price: parsed });
+          track.price = updated.price;
+          renderStore();
+          status.textContent = "Price updated.";
+        });
       });
       priceWrap.append(dollar, priceInput);
 
@@ -432,7 +510,7 @@
       coverBtn.title = "Upload PNG, GIF, or Video cover";
       coverBtn.addEventListener("click", () => {
         coverTargetIndex = idx;
-        cardCoverInput.click();
+        chooseFile(cardCoverInput);
       });
 
       const removeBtn = document.createElement("button");
@@ -441,7 +519,12 @@
       removeBtn.textContent = "×";
       removeBtn.title = `Remove ${track.name}`;
       removeBtn.addEventListener("click", async () => {
-        await removeTrack(idx);
+        importWithAccess(async () => {
+          if (!confirm("Remove " + track.name + " from the shared store for everyone?")) return;
+          await catalog({ action: "remove", id: track.id });
+          removeTrack(tracks.indexOf(track));
+          status.textContent = "Beat removed.";
+        });
       });
 
       actions.append(cardPlayBtn, coverBtn, removeBtn);
@@ -449,6 +532,44 @@
       info.append(titleRow, controlsRow);
       card.append(cover, info);
       storeGrid.appendChild(card);
+    });
+  }
+
+  // Read the old browser library only on the original origin. Never auto-publish.
+  async function offerMigration() {
+    if (!window.indexedDB) return;
+    const saved = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("kobehouse_beats_db");
+      open.onupgradeneeded = () => open.transaction.abort();
+      open.onerror = reject;
+      open.onsuccess = () => {
+        const db = open.result;
+        if (!db.objectStoreNames.contains("tracks")) {
+          db.close();
+          return resolve([]);
+        }
+        const request = db.transaction("tracks").objectStore("tracks").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = reject;
+        db.close();
+      };
+    });
+    const button = document.getElementById("publishLocal");
+    const remaining = () => saved.filter(old => !tracks.some(track => track.name === old.name));
+    button.hidden = !remaining().length;
+    button.onclick = () => importWithAccess(async () => {
+      const batch = remaining().slice(0, 100);
+      if (!batch.length || !confirm("Publish these beats and their covers for anyone to stream or download?\n\n" +
+          batch.map(item => item.name).join("\n"))) return;
+      button.disabled = true;
+      try {
+        await publish(batch.map(item => ({
+          name: item.name, file: item.blob, image: item.coverBlob, price: item.price ?? 25
+        })));
+        button.hidden = !remaining().length;
+      } finally {
+        button.disabled = false;
+      }
     });
   }
 
@@ -467,33 +588,26 @@
     if (audioFiles.length === 0) return;
 
     const priceVal = Math.max(0, Number(defaultPriceInput.value) || 0);
+    if (audioFiles.length > 100) throw new Error("Select up to 100 beats per batch.");
+    await publish(audioFiles.map((file, i) => ({
+      file, name: file.name, price: priceVal, image: coverFiles[i] || pendingCover?.blob
+    })));
+    pendingCover = null;
+    updatePendingCoverUI();
+  }
+
+  async function publish(batch) {
+    const drafts = [];
+    const covers = new Map();
+    for (const [i, { file, name, price, image }] of batch.entries()) {
+      status.textContent = "Uploading " + (i + 1) + " of " + batch.length + " — " + name;
+      if (image && !covers.has(image)) covers.set(image, await uploadMedia(image));
+      drafts.push({ name, price, audio: await uploadMedia(file, name), cover: covers.get(image) });
+    }
+    const records = await catalog({ action: "publish", records: drafts });
     const firstNewIndex = tracks.length;
-
-    for (let i = 0; i < audioFiles.length; i++) {
-      const file = audioFiles[i];
-      const coverForTrack = coverFiles[i]
-        ? { blob: coverFiles[i], type: coverFiles[i].type }
-        : pendingCover
-          ? { blob: pendingCover.blob, type: pendingCover.type }
-          : { blob: null, type: null };
-
-      const record = {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        name: file.name,
-        blob: file,
-        duration: null,
-        price: priceVal,
-        coverBlob: coverForTrack.blob,
-        coverType: coverForTrack.type
-      };
-      tracks.push(record);
-      await saveTrackToDB(record);
-    }
-
-    if (pendingCover) {
-      pendingCover = null;
-      updatePendingCoverUI();
-    }
+    tracks.push(...records);
+    status.textContent = records.length === 1 ? "1 beat added." : records.length + " beats added.";
 
     renderStore();
     if (currentTrackIndex === -1) {
@@ -501,12 +615,10 @@
     }
   }
 
-  async function removeTrack(idx) {
+  function removeTrack(idx) {
     const removed = tracks[idx];
     if (!removed) return;
-    revokeCoverUrl(removed.id);
     tracks.splice(idx, 1);
-    await deleteTrackFromDB(removed.id);
 
     if (idx === currentTrackIndex) {
       if (playerAudio) {
@@ -531,11 +643,8 @@
     if (!track) return;
     ensurePlayerAudio();
 
-    if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
-    activeObjectUrl = URL.createObjectURL(track.blob);
-
     currentTrackIndex = idx;
-    playerAudio.src = activeObjectUrl;
+    playerAudio.src = track.audio.url;
     nowFilename.textContent = track.name;
 
     playerAudio.play().then(() => {
@@ -548,7 +657,7 @@
 
   playBtn.addEventListener("click", () => {
     if (tracks.length === 0) {
-      beatInput.click();
+      chooseFile(beatInput);
       return;
     }
     if (currentTrackIndex === -1) {
@@ -603,10 +712,11 @@
     if (playerAudio) playerAudio.volume = parseFloat(volBar.value);
   });
 
-  uploadBtn.addEventListener("click", () => beatInput.click());
+  uploadBtn.addEventListener("click", () => chooseFile(beatInput));
   beatInput.addEventListener("change", (e) => {
     if (e.target.files && e.target.files.length) {
-      addFiles(e.target.files);
+      const files = Array.from(e.target.files);
+      importWithAccess(() => addFiles(files));
     }
     beatInput.value = "";
   });
@@ -628,7 +738,8 @@
   shell.addEventListener("drop", (e) => {
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
       setView("beats");
-      addFiles(e.dataTransfer.files);
+      const files = Array.from(e.dataTransfer.files);
+      importWithAccess(() => addFiles(files));
     }
   });
 
@@ -787,9 +898,12 @@
   }
 
   // Init
-  loadTracksFromDB().then((saved) => {
+  catalog().then((saved) => {
     tracks = saved;
     renderStore();
+  }).catch(() => {
+    storeCount.textContent = "Unavailable";
+    storeGrid.textContent = "The shared catalog could not load. Refresh to retry.";
   });
   draw();
 })();

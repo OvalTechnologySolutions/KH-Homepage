@@ -1,0 +1,6 @@
+.data/
+.env*
+test/
+dev.cjs
+lib/local.cjs
+LAUNCH_TODO.md

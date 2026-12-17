@@ -1,0 +1,14 @@
+{
+  "name": "kobehouse",
+  "private": true,
+  "scripts": {
+    "start": "node --env-file-if-exists=.env.local dev.cjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  },
+  "overrides": {
+    "zod": "4.6.7"
+  }
+}

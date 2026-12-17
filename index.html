@@ -125,13 +125,16 @@
                     >
                   </label>
                   <button id="coverUploadBtn" class="btn" type="button">+ Cover (PNG/GIF/Video)</button>
-                  <button id="uploadBtn" class="btn is-active" type="button">+ Upload Beat</button>
+                  <button id="publishLocal" class="btn" type="button" hidden>Publish browser beats</button>
+                  <button id="uploadBtn" class="btn is-active" type="button">+ Upload Beats</button>
                   <input id="beatInput" type="file" accept="audio/*" multiple hidden>
                   <input id="coverInput" type="file" accept="image/png,image/gif,image/jpeg,image/webp,video/*" hidden>
                   <input id="cardCoverInput" type="file" accept="image/png,image/gif,image/jpeg,image/webp,video/*" hidden>
                 </div>
               </div>
 
+              <p id="storageNotice" hidden>Local preview · Files stay on this Mac.</p>
+              <p id="uploadStatus" role="status"></p>
               <div id="pendingCoverBar" class="pending-cover-bar" hidden>
                 <span id="pendingCoverName">Cover queued: none</span>
                 <button id="clearPendingCoverBtn" class="btn" type="button">Clear</button>
@@ -139,7 +142,7 @@
 
               <div id="storeGrid" class="store-grid">
                 <div class="store-empty">
-                  No beats uploaded yet. Set a price, optionally attach a PNG/GIF/video cover, and click Upload Beat or drop audio files here.
+                  No beats uploaded yet. Set a price, optionally attach a PNG/GIF/video cover, and select one or more beats or drop audio files here.
                 </div>
               </div>
             </div>
@@ -328,6 +331,20 @@
       </footer>
     </div>
   </div>
+
+  <dialog id="uploadDialog" aria-labelledby="uploadTitle">
+    <form id="uploadForm">
+      <h2 id="uploadTitle">Unlock uploads</h2>
+      <p>Enter the studio password once for this visit.</p>
+      <label for="uploadPassword">Password</label>
+      <input id="uploadPassword" type="password" autocomplete="off" required autofocus>
+      <p id="uploadError" role="alert"></p>
+      <div class="store-actions">
+        <button type="submit" class="btn is-active">Unlock</button>
+        <button type="button" class="btn" id="cancelUpload">Cancel</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="app.js"></script>
 </body>
